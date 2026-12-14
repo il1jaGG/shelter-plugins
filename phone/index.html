@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e1f22">
+<title>Meow · change your pictures</title>
+<style>
+:root { --bg: #1e1f22; --card: #2b2d31; --line: #3f4147; --text: #f2f3f5; --muted: #b5bac1; --accent: #5865f2; --ok: #23a55a; --bad: #f23f43; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: max(16px, env(safe-area-inset-top)) 16px 40px; }
+main { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+h1 { font-size: 22px; margin: 4px 0 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.muted { color: var(--muted); font-size: 14px; }
+button, .btn { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 13px 16px; background: var(--accent); color: #fff; cursor: pointer; width: 100%; }
+button.ghost { background: transparent; border: 1px solid var(--line); color: var(--text); }
+button:disabled { opacity: .5; }
+button:focus-visible, label.pick:focus-within, .seg button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg button { background: #383a40; padding: 12px 8px; font-size: 15px; }
+.seg button[aria-pressed="true"] { background: var(--accent); }
+label.pick { display: block; text-align: center; border: 2px dashed var(--line); border-radius: 12px; padding: 22px 12px; cursor: pointer; }
+label.pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#stage { position: relative; width: 100%; touch-action: none; border-radius: 12px; overflow: hidden; background: #111; }
+#stage canvas { display: block; width: 100%; height: auto; }
+.row { display: flex; align-items: center; gap: 12px; }
+.row input[type=range] { flex: 1; accent-color: var(--accent); }
+#status { min-height: 1.4em; font-weight: 600; }
+#status.ok { color: var(--ok); } #status.bad { color: var(--bad); }
+.who { display: flex; align-items: center; gap: 12px; }
+.who img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; background: #111; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+	<h1>✨ Meow</h1>
+	<p class="muted" style="margin:0">Change your Meow pictures from your phone. Friends with the Meow plugin see them on your profile.</p>
+
+	<section class="card" id="loginCard">
+		<p style="margin-top:0">Log in with the Discord account you use Meow with.</p>
+		<button id="loginBtn" type="button">Log in with Discord</button>
+		<p class="muted" style="font-size:13px">Phone says "verify your account"? Open this page on your PC, log in there, tap <b>📱 Use on my phone</b> and scan the code.</p>
+		<p class="muted" id="loginNote" hidden>A Discord page opened. Approve it there, then come back to this tab. It finishes by itself.</p>
+	</section>
+
+	<section class="card" id="appCard" hidden>
+		<div class="who">
+			<span style="width:48px;height:48px;border-radius:50%;background:#111;display:inline-block;flex-shrink:0"><img id="myAvatar" alt="Your current Meow avatar"></span>
+			<div style="flex:1"><div style="font-weight:700">Logged in</div><div class="muted" id="myId"></div></div>
+			<button class="ghost" id="logoutBtn" type="button" style="width:auto;padding:8px 12px">Log out</button>
+		</div>
+		<a class="btn" href="../studio/" style="display:block;text-align:center;text-decoration:none;margin-top:12px">✨ Open the full Meow Studio</a>
+		<button class="ghost" id="pairBtn" type="button" style="margin-top:12px">📱 Use on my phone</button>
+		<div id="pairBox" hidden style="text-align:center;margin-top:12px">
+			<div id="qr" style="display:inline-block;background:#fff;padding:10px;border-radius:10px;line-height:0"></div>
+			<p class="muted">Scan this with your phone's camera. It logs your phone in to this page as you.<br>Don't show or screenshot it for anyone else. It disappears in <span id="pairLeft">120</span> s.</p>
+			<button class="ghost" id="pairCopy" type="button" hidden>Copy the link instead</button>
+		</div>
+	</section>
+
+	<section class="card" id="pickCard" hidden>
+		<div style="font-weight:700;margin-bottom:8px">1. What do you want to change?</div>
+		<div class="seg" role="group" aria-label="What to change">
+			<button type="button" data-kind="avatar" aria-pressed="true">🖼️ Avatar</button>
+			<button type="button" data-kind="banner" aria-pressed="false">🏞️ Banner</button>
+			<button type="button" data-kind="voicebg" aria-pressed="false">📞 Call background</button>
+			<button type="button" data-kind="nameplate" aria-pressed="false">🏷️ Nameplate</button>
+		</div>
+		<div style="font-weight:700;margin:16px 0 8px">2. Pick a picture</div>
+		<label class="pick"><input type="file" id="file" accept="image/*">📷 Choose from your phone</label>
+	</section>
+
+	<section class="card" id="cropCard" hidden>
+		<div style="font-weight:700;margin-bottom:8px">3. Position it</div>
+		<div id="stage"><canvas id="view"></canvas></div>
+		<p class="muted" id="cropHint" style="margin:8px 0">Drag to move. Use the slider (or pinch) to zoom.</p>
+		<div class="row" id="zoomRow"><span aria-hidden="true">🔍</span><input type="range" id="zoom" min="1" max="4" step="0.01" value="1" aria-label="Zoom"></div>
+		<p class="muted" id="animNote" hidden>This picture is animated, so it's uploaded exactly as it is to keep it moving (no cropping).</p>
+		<button id="saveBtn" type="button" style="margin-top:12px">Save</button>
+		<p id="status" role="status" aria-live="polite"></p>
+	</section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script>
+"use strict";
+const API = "https://discordapi.ayai.dev";
+const CDN = "https://discordcdn.ayai.dev";
+const WS = "wss://discordapi.ayai.dev/avatars/ws";
+// What each kind is: crop shape, output size, and where it's saved (same as the plugin).
+const KINDS = {
+	avatar: { ratio: 1, w: 512, path: (id) => `/avatars/${id}`, field: "avatar", label: "Avatar" },
+	banner: { ratio: 2.5, w: 1500, path: (id) => `/banners/${id}`, field: "banner", label: "Banner" },
+	voicebg: { ratio: 16 / 9, w: 1280, path: (id) => `/assets/voicebg/${id}`, field: "file", label: "Call background" },
+	nameplate: { ratio: 5, w: 1000, path: (id) => `/assets/nameplate/${id}`, field: "file", label: "Nameplate" },
+};
+const LIMIT = 8 << 20;
+const $ = (id) => document.getElementById(id);
+const store = { get token() { return localStorage.getItem("meowToken"); }, set token(v) { v ? localStorage.setItem("meowToken", v) : localStorage.removeItem("meowToken"); },
+	get user() { return localStorage.getItem("meowUser"); }, set user(v) { v ? localStorage.setItem("meowUser", v) : localStorage.removeItem("meowUser"); } };
+let kind = "avatar", img = null, file = null, animated = false;
+let zoom = 1, offX = 0, offY = 0; // offset of the picture's centre from the crop centre, in picture pixels
+
+function status(text, cls = "") { const s = $("status"); s.textContent = text; s.className = cls; }
+
+// ---------- login (same flow as the plugin: open Discord, poll for the token) ----------
+function randomState() { const a = new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a, (b) => b.toString(16).padStart(2, "0")).join(""); }
+function jwtUser(t) {
+	try {
+		const p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+		for (const k of ["userId", "sub", "id", "discordId", "user_id"]) if (/^\d{15,21}$/.test(String(p[k] ?? ""))) return String(p[k]);
+	} catch {}
+	return null;
+}
+function wsUser(t) {
+	return new Promise((res) => {
+		let ws; const done = (v) => { try { ws && ws.close(); } catch {} res(v); };
+		try { ws = new WebSocket(WS); } catch { return res(null); }
+		const timer = setTimeout(() => done(null), 8000);
+		ws.onopen = () => ws.send(JSON.stringify({ type: "verify", token: t }));
+		ws.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.type === "verify" || "valid" in m) { clearTimeout(timer); done(m.valid && /^\d{15,21}$/.test(String(m.userId)) ? String(m.userId) : null); } } catch {} };
+		ws.onerror = () => { clearTimeout(timer); done(null); };
+	});
+}
+let pollTimer;
+async function pollOnce(state) {
+	try {
+		const r = await fetch(`${API}/auth/token?state=${state}`);
+		if (!r.ok) return false;
+		const d = await r.json();
+		if (!d.token) return false;
+		const id = jwtUser(d.token) || (await wsUser(d.token));
+		if (!id) { alert("Logged in, but couldn't find your Discord ID. Try again."); return true; }
+		store.token = d.token; store.user = id;
+		localStorage.removeItem("meowState");
+		showApp();
+		return true;
+	} catch (e) {
+		if (e instanceof TypeError) { $("loginNote").textContent = "Can't reach the Meow server from this page. It may not allow websites yet (ask Petr), or your connection dropped."; $("loginNote").hidden = false; }
+		return false;
+	}
+}
+function startPolling(state) {
+	clearInterval(pollTimer);
+	const started = Date.now();
+	pollTimer = setInterval(async () => {
+		if (Date.now() - started > 5 * 60_000) { clearInterval(pollTimer); localStorage.removeItem("meowState"); $("loginNote").textContent = "Login timed out. Tap the button to try again."; return; }
+		if (await pollOnce(state)) clearInterval(pollTimer);
+	}, 2000);
+}
+$("loginBtn").onclick = () => {
+	const state = randomState();
+	localStorage.setItem("meowState", state); // phones may reload this tab while you're on the Discord page
+	window.open(`${API}/auth/discord?state=${state}`, "_blank");
+	$("loginNote").hidden = false;
+	startPolling(state);
+};
+document.addEventListener("visibilitychange", () => { const s = localStorage.getItem("meowState"); if (!document.hidden && s && !store.token) pollOnce(s); });
+$("logoutBtn").onclick = () => { store.token = null; store.user = null; location.reload(); };
+
+function showApp() {
+	$("loginCard").hidden = true;
+	$("appCard").hidden = false;
+	$("pickCard").hidden = false;
+	$("myId").textContent = `ID ${store.user}`;
+	$("myAvatar").src = `${CDN}/avatars/${store.user}?t=${Date.now()}`;
+	$("myAvatar").onerror = () => { $("myAvatar").style.visibility = "hidden"; }; // no Meow avatar yet: just the empty circle
+}
+
+// ---------- picking + cropping ----------
+document.querySelectorAll(".seg button").forEach((b) => b.onclick = () => {
+	kind = b.dataset.kind;
+	document.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+	if (img) { resetCrop(); draw(); }
+});
+function isAnimatedBytes(b) {
+	const has = (s) => { outer: for (let i = 0; i + s.length <= b.length; i++) { for (let j = 0; j < s.length; j++) if (b[i + j] !== s.charCodeAt(j)) continue outer; return true; } return false; };
+	return has("NETSCAPE2.0") || has("ANIM") || has("acTL");
+}
+$("file").onchange = async () => {
+	file = $("file").files[0];
+	if (!file) return;
+	animated = (file.type === "image/gif" || file.type === "image/webp" || file.type === "image/png") && isAnimatedBytes(new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer()));
+	const url = URL.createObjectURL(file);
+	img = new Image();
+	img.onload = () => { resetCrop(); $("cropCard").hidden = false; $("animNote").hidden = !animated; $("zoomRow").hidden = animated; $("cropHint").hidden = animated; status(""); draw(); $("cropCard").scrollIntoView({ behavior: "smooth" }); };
+	img.onerror = () => alert("Couldn't open that picture. Try a different one.");
+	img.src = url;
+};
+function frame() { // crop box in canvas pixels
+	const cv = $("view"), r = KINDS[kind].ratio;
+	const pad = 16, w = cv.width - pad * 2, h = w / r;
+	return { x: pad, y: (cv.height - h) / 2, w, h };
+}
+function baseScale() { // picture scale at zoom 1: just covers the crop box
+	const f = frame(); return Math.max(f.w / img.naturalWidth, f.h / img.naturalHeight);
+}
+function resetCrop() { zoom = 1; offX = 0; offY = 0; $("zoom").value = "1"; }
+function clampOffsets() {
+	const f = frame(), s = baseScale() * zoom;
+	const maxX = Math.max(0, (img.naturalWidth * s - f.w) / 2 / s), maxY = Math.max(0, (img.naturalHeight * s - f.h) / 2 / s);
+	offX = Math.max(-maxX, Math.min(maxX, offX)); offY = Math.max(-maxY, Math.min(maxY, offY));
+}
+function draw() {
+	const cv = $("view"), dpr = Math.min(2, devicePixelRatio || 1);
+	const cssW = $("stage").clientWidth || 340;
+	const r = KINDS[kind].ratio;
+	cv.width = Math.round(cssW * dpr);
+	cv.height = Math.round(Math.max(cv.width / r + 32 * dpr, cv.width * 0.6));
+	const c = cv.getContext("2d"), f = frame();
+	c.fillStyle = "#111"; c.fillRect(0, 0, cv.width, cv.height);
+	if (animated) { // just show it fitted; it's uploaded unchanged
+		const s = Math.min(cv.width / img.naturalWidth, cv.height / img.naturalHeight);
+		c.drawImage(img, (cv.width - img.naturalWidth * s) / 2, (cv.height - img.naturalHeight * s) / 2, img.naturalWidth * s, img.naturalHeight * s);
+		return;
+	}
+	clampOffsets();
+	const s = baseScale() * zoom, cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+	c.drawImage(img, cx - (img.naturalWidth / 2 + offX) * s, cy - (img.naturalHeight / 2 + offY) * s, img.naturalWidth * s, img.naturalHeight * s);
+	// dim outside the crop; avatars show the circle Discord will cut
+	c.fillStyle = "rgba(0,0,0,.6)";
+	c.beginPath(); c.rect(0, 0, cv.width, cv.height);
+	if (kind === "avatar") c.arc(cx, cy, f.w / 2, 0, Math.PI * 2, true); else { c.rect(f.x + f.w, f.y, -f.w, f.h); }
+	c.fill("evenodd");
+	c.strokeStyle = "rgba(255,255,255,.85)"; c.lineWidth = 2 * dpr;
+	if (kind === "avatar") { c.beginPath(); c.arc(cx, cy, f.w / 2, 0, Math.PI * 2); c.stroke(); } else c.strokeRect(f.x, f.y, f.w, f.h);
+}
+addEventListener("resize", () => img && draw());
+$("zoom").oninput = () => { zoom = Number($("zoom").value); draw(); };
+// drag (and pinch with two fingers)
+const pts = new Map(); let pinchStart = 0, zoomStart = 1;
+$("stage").addEventListener("pointerdown", (e) => { if (animated) return; $("stage").setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchStart = Math.hypot(a.x - b.x, a.y - b.y); zoomStart = zoom; } });
+$("stage").addEventListener("pointermove", (e) => {
+	if (!pts.has(e.pointerId) || animated) return;
+	const prev = pts.get(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+	if (pts.size === 2) { const [a, b] = [...pts.values()]; zoom = Math.max(1, Math.min(4, zoomStart * Math.hypot(a.x - b.x, a.y - b.y) / (pinchStart || 1))); $("zoom").value = String(zoom); }
+	else { const k = ($("view").width / $("stage").clientWidth) / (baseScale() * zoom); offX -= (e.clientX - prev.x) * k; offY -= (e.clientY - prev.y) * k; }
+	draw();
+});
+const up = (e) => pts.delete(e.pointerId);
+$("stage").addEventListener("pointerup", up); $("stage").addEventListener("pointercancel", up);
+
+async function cropped() {
+	const K = KINDS[kind], outW = K.w, outH = Math.round(K.w / K.ratio);
+	const f = frame(), s = baseScale() * zoom;
+	const srcW = f.w / s, srcH = f.h / s;
+	const sx = img.naturalWidth / 2 + offX - srcW / 2, sy = img.naturalHeight / 2 + offY - srcH / 2;
+	const cv = document.createElement("canvas"); cv.width = outW; cv.height = outH;
+	const c = cv.getContext("2d"); c.imageSmoothingQuality = "high";
+	c.drawImage(img, sx, sy, srcW, srcH, 0, 0, outW, outH);
+	return new Promise((res) => cv.toBlob((b) => res(b), "image/webp", 0.9));
+}
+
+// ---------- saving ----------
+$("saveBtn").onclick = async () => {
+	if (!img) return;
+	const K = KINDS[kind];
+	const blob = animated ? file : await cropped();
+	if (!blob) return status("Couldn't make the picture. Try another one.", "bad");
+	if (blob.size > LIMIT) return status("That picture is over 8 MB. Pick a smaller one.", "bad");
+	const form = new FormData();
+	form.append(K.field, blob, animated ? file.name : `${kind}.webp`);
+	$("saveBtn").disabled = true; status("Saving…");
+	try {
+		const r = await fetch(`${API}${K.path(store.user)}`, { method: "POST", headers: { Authorization: `Bearer ${store.token}` }, body: form });
+		if (r.ok) { status(`✓ ${K.label} saved! Friends see it next time Meow refreshes.`, "ok"); if (kind === "avatar") $("myAvatar").src = `${CDN}/avatars/${store.user}?t=${Date.now()}`; }
+		else if (r.status === 401) { status("Your login expired. Log in again.", "bad"); store.token = null; setTimeout(() => location.reload(), 1500); }
+		else if (r.status === 413) status("That picture is too big for the server.", "bad");
+		else if (r.status === 415) status("That file type isn't supported.", "bad");
+		else if (r.status === 429) status("Too many saves in a row. Wait a minute and try again.", "bad");
+		else status(`Couldn't save (error ${r.status}).`, "bad");
+	} catch (e) {
+		status("Couldn't reach the Meow server from this page. It may not allow websites yet (ask Petr), or your connection dropped.", "bad");
+	} finally { $("saveBtn").disabled = false; }
+};
+
+// ---------- pairing: log the phone in with the PC's login, via a QR code (for when Discord won't approve phone logins) ----------
+// The login rides in the #fragment, which browsers never send to any server.
+function pairLink() { return `${location.origin}${location.pathname}#pair=${encodeURIComponent(store.token)}`; }
+let pairTimer;
+$("pairBtn").onclick = () => {
+	const link = pairLink();
+	$("pairBox").hidden = false;
+	$("pairBtn").hidden = true;
+	const qrBox = $("qr");
+	qrBox.textContent = "";
+	try {
+		const q = qrcode(0, "L");
+		q.addData(link);
+		q.make();
+		qrBox.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0 });
+	} catch {
+		qrBox.hidden = true; // QR library didn't load: offer the link instead
+		$("pairCopy").hidden = false;
+	}
+	$("pairCopy").onclick = () => navigator.clipboard.writeText(link).then(() => ($("pairCopy").textContent = "Copied. Open it on your phone, then delete it wherever you pasted it"));
+	let left = 120;
+	clearInterval(pairTimer);
+	pairTimer = setInterval(() => {
+		$("pairLeft").textContent = String(--left);
+		if (left <= 0) {
+			clearInterval(pairTimer);
+			qrBox.textContent = "";
+			$("pairBox").hidden = true;
+			$("pairBtn").hidden = false;
+		}
+	}, 1000);
+};
+function takePairing() {
+	const m = location.hash.match(/^#pair=(.+)$/);
+	if (!m) return false;
+	history.replaceState(null, "", location.pathname); // wipe it from the address bar and history
+	const t = decodeURIComponent(m[1]);
+	const id = jwtUser(t);
+	if (!id) { alert("That code didn't work. Make a new one on your PC."); return false; }
+	store.token = t;
+	store.user = id;
+	return true;
+}
+
+// ---------- start ----------
+takePairing();
+if (store.token && store.user) showApp();
+else { const s = localStorage.getItem("meowState"); if (s) { $("loginNote").hidden = false; startPolling(s); } }
+</script>
+</body>
+</html>
